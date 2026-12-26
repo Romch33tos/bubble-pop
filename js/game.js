@@ -61,11 +61,18 @@ window.GameGame = {
     }
     if (state.doubleTimer > 0) state.doubleTimer -= dt;
 
+    const difficulty = Math.min(1, state.score / 600);
+    const intervalFactor = 1 - difficulty * 0.55;
+    const minInterval = window.GameConfig.SPAWN_INTERVAL_MIN * intervalFactor;
+    const maxInterval = window.GameConfig.SPAWN_INTERVAL_MAX * intervalFactor;
+    const speedBoost = 1 + difficulty * 0.8;
+
     state.spawnTimer -= dt;
     if (state.spawnTimer <= 0 && state.bubbles.length < window.GameConfig.MAX_BUBBLES) {
-      window.GameBubbles.spawn();
-      state.spawnTimer = (window.GameConfig.SPAWN_INTERVAL_MIN +
-        Math.random() * (window.GameConfig.SPAWN_INTERVAL_MAX - window.GameConfig.SPAWN_INTERVAL_MIN)) / 1000;
+      const b = window.GameBubbles.spawn();
+      if (b && b.speed) b.speed *= speedBoost;
+      state.spawnTimer =
+        (minInterval + Math.random() * (maxInterval - minInterval)) / 1000;
     }
 
     window.GameBubbles.update(dt);
