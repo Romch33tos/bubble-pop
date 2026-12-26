@@ -47,6 +47,7 @@ window.GameBubbles = {
         state.bubbles.splice(i, 1);
         if (b.type !== 'small') {
           state.missed++;
+          state.lives = Math.max(0, state.lives - 1);
           window.GameHud.update();
           if (state.missed >= window.GameConfig.MAX_MISSED) {
             window.GameGameover && window.GameGameover();
