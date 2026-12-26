@@ -18,11 +18,11 @@
   const btnPlayAgain = document.getElementById('btn-play-again');
   const btnMenuOver = document.getElementById('btn-menu-over');
 
-  btnSound.textContent = window.GameState.audio.muted ? '🔒' : '🔊';
+  btnSound.textContent = window.GameState.audio.muted ? '🔇' : '🔊';
 
   btnSound.addEventListener('click', () => {
     const m = window.GameState.audio.toggleMute();
-    btnSound.textContent = m ? '🔒' : '🔊';
+    btnSound.textContent = m ? '🔇' : '🔊';
   });
 
   btnPlay.addEventListener('click', () => {
