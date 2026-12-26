@@ -1,0 +1,21 @@
+window.GameConfig = {
+  BUBBLE_TYPES: {
+    normal:   { score: 10, radius: 30, speed: 40,  color: ['#a8e6ff', '#e0f7ff'] },
+    small:    { score: 25, radius: 18, speed: 60,  color: ['#ffd1e8', '#fff0f8'] },
+    matryoshka: { score: 15, radius: 42, speed: 30, color: ['#d4b3ff', '#f0e2ff'] },
+    freeze:   { score: 20, radius: 26, speed: 35,  color: ['#b3f0ff', '#e0fbff'] },
+    double:   { score: 20, radius: 26, speed: 35,  color: ['#ffe28a', '#fff6d0'] },
+    heart:    { score: 50, radius: 24, speed: 30,  color: ['#ff9ab5', '#ffd4e2'] },
+    rainbow:  { score: 30, radius: 32, speed: 38,  color: ['#ffb3d9', '#b3e0ff', '#bff0c9', '#fff3b3'] },
+  },
+  MAX_LIVES: 5,
+  MAX_MISSED: 5,
+  COMBO_TIMEOUT: 2200,
+  COMBO_MAX_MULT: 4,
+  BOOST_DURATION: 4500,
+  SPAWN_INTERVAL_MIN: 420,
+  SPAWN_INTERVAL_MAX: 820,
+  MAX_BUBBLES: 14,
+  TAIL_LENGTH: 10,
+  PARTICLE_COUNT: 8,
+};
