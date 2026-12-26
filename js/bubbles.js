@@ -21,7 +21,7 @@ window.GameBubbles = {
     const x = this.rand(radius + 20, window.GameCanvas.width - radius - 20);
     const y = window.GameCanvas.height + radius + 10;
 
-    window.GameState.bubbles.push({
+    const bubble = {
       type,
       x,
       y,
@@ -29,7 +29,10 @@ window.GameBubbles = {
       speed: conf.speed,
       color: conf.color,
       phase: Math.random() * Math.PI * 2,
-    });
+    };
+
+    window.GameState.bubbles.push(bubble);
+    return bubble;
   },
 
   update(dt) {
@@ -43,7 +46,7 @@ window.GameBubbles = {
       b.x += Math.sin(b.phase + performance.now() * 0.002) * 0.6;
       b.phase += dt * 0.5;
 
-      if (b.y + b.radius < -20) {
+      if (b.y + b.radius < 0) {
         state.bubbles.splice(i, 1);
         if (b.type !== 'small') {
           state.missed++;
