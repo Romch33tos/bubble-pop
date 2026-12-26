@@ -15,7 +15,7 @@ window.GameModals = {
     } else {
       list.innerHTML = records.map((r, i) => {
         const medal = ['🥇', '🥈', '🥉'][i] || '•';
-        return `<div class="record-row"><div class="record-rank">${medal} #${i + 1}</div><div class="record-score">${r.score}</div></div>`;
+        return `<div class="record-row"><div class="record-rank">${medal} №${i + 1}</div><div class="record-score">${r.score}</div></div>`;
       }).join('');
     }
     document.getElementById('modal-records').classList.add('active');
