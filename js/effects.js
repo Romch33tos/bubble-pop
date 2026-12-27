@@ -181,4 +181,4 @@ export function drawBubble(b, doubleTimer) {
   }
 
   ctx.restore();
-}Ы
+}
