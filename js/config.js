@@ -14,7 +14,7 @@ export const BUBBLE_PALETTES = [
 ];
 
 export const SPECIAL_META = {
-  matryoshka: { icon: '🪆', fill: 'rgba(255, 204, 188, 0.52)', stroke: '#fff3e0', glow: 'rgba(255, 171, 145, 0.82)' },
+  matryoshka: { icon: '●', fill: 'rgba(255, 204, 188, 0.52)', stroke: '#fff3e0', glow: 'rgba(255, 171, 145, 0.82)' },
   freeze:     { icon: '❄️', fill: 'rgba(161, 232, 255, 0.50)', stroke: '#ffffff', glow: 'rgba(130, 220, 255, 0.72)' },
   double:     { icon: '🌟', fill: 'rgba(255, 230, 148, 0.52)', stroke: '#fff9db', glow: 'rgba(255, 215, 100, 0.78)' },
   heart:      { icon: '💖', fill: 'rgba(255, 175, 204, 0.52)', stroke: '#ffe5ec', glow: 'rgba(255, 140, 180, 0.78)' },
