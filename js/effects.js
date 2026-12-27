@@ -55,6 +55,61 @@ export function drawStarShape(x, y, spikes, outerR, innerR, color, alpha) {
   ctx.restore();
 }
 
+function drawMatryoshkaIcon(cx, cy, r) {
+  ctx.save();
+
+  const bodyW = r * 0.62;
+  const bodyH = r * 0.72;
+  const bodyY = cy + r * 0.08;
+
+  const grad = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+  grad.addColorStop(0, '#ffe3d0');
+  grad.addColorStop(1, '#ff9e7d');
+
+  ctx.beginPath();
+  ctx.ellipse(cx, bodyY, bodyW, bodyH, 0, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#fff3e0';
+  ctx.stroke();
+
+  const headR = r * 0.34;
+  const headY = cy - r * 0.42;
+
+  ctx.beginPath();
+  ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.ellipse(cx, bodyY + bodyH * 0.15, bodyW * 0.55, bodyH * 0.55, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffe082';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx, headY + headR * 0.15, headR * 0.55, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff5e6';
+  ctx.fill();
+
+  ctx.fillStyle = '#5d3a2a';
+  ctx.beginPath();
+  ctx.arc(cx - headR * 0.28, headY + headR * 0.1, headR * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx + headR * 0.28, headY + headR * 0.1, headR * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx, headY + headR * 0.38, headR * 0.16, 0, Math.PI);
+  ctx.strokeStyle = '#c96a5a';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 export function drawBubble(b, doubleTimer) {
   const pulse = 1 + Math.sin(b.pulsePhase) * 0.035;
   const r = b.radius * pulse;
@@ -116,7 +171,9 @@ export function drawBubble(b, doubleTimer) {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
   ctx.fill();
 
-  if (b.specialType) {
+  if (b.specialType === 'matryoshka') {
+    drawMatryoshkaIcon(b.x, b.y, r);
+  } else if (b.specialType) {
     ctx.font = `${Math.round(r * 0.88)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -124,4 +181,4 @@ export function drawBubble(b, doubleTimer) {
   }
 
   ctx.restore();
-}
+}Ы
