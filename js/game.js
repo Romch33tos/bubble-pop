@@ -5,10 +5,9 @@ import { CozyAudio } from './audio.js';
 import { createBubble, initDecorativeBubbles, spawnMatryoshkaChildren } from './bubbles.js';
 import { spawnPopVisuals, drawBubble, drawStarShape } from './effects.js';
 import { updateHeartsUI, updateBoostsUI, hudEl, scoreEl } from './hud.js';
-import { modalPause, screenGameover, setActiveLayer } from './modals.js';
+import { modalPause, modalRecords, modalHowto, screenGameover, setActiveLayer, renderRecordsModal } from './modals.js';
 import { screenMenu } from './screens.js';
 import { saveRecord, getRecords } from './storage.js';
-import { renderRecordsModal } from './modals.js';
 import { updateParticles, updatePopRings, updateFloatingTexts, updateRainbowWaves } from './particles.js';
 
 export const audio = new CozyAudio();
