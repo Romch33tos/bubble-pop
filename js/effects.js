@@ -1,96 +1,138 @@
-window.GameBubblePop = {
-  handle(b) {
-    const s = window.GameState;
-    const cfg = window.GameConfig.BUBBLE_TYPES[b.type];
-    s.combo++;
-    s.comboTimer = window.GameConfig.COMBO_TIMEOUT / 1000;
+function spawnPopVisuals(x, y, radius, color, labelText, subLabelText = '') {
+  popRings.push({
+    x,
+    y,
+    radius: radius * 0.7,
+    maxRadius: radius * 1.68,
+    alpha: 0.78,
+    color
+  });
 
-    const mult = Math.min(
-      window.GameConfig.COMBO_MAX_MULT,
-      1 + Math.floor((s.combo - 1) / 3)
-    );
-    const doubleMult = s.doubleTimer > 0 ? 2 : 1;
-    const gained = cfg.score * mult * doubleMult;
-    s.score += gained;
+  const count = 6 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.4 - 0.2);
+    const speed = 75 + Math.random() * 115;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      size: 3 + Math.random() * 3.5,
+      alpha: 1,
+      isStar: i % 2 === 0,
+      color
+    });
+  }
 
-    window.GameParticles.spawn(b.x, b.y, b.color[0]);
-    window.GamePopups.show(b.x, b.y, `+${gained}`);
+  if (labelText) {
+    floatingTexts.push({
+      x,
+      y: y - 6,
+      text: labelText,
+      subText: subLabelText,
+      alpha: 1,
+      scale: 0.85
+    });
+  }
+}
 
-    if (window.GameState.audio) {
-      window.GameState.audio.playPop(b.type === 'small', s.combo);
-    }
+function drawStarShape(x, y, spikes, outerR, innerR, color, alpha) {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, alpha);
+  ctx.beginPath();
+  let rot = (Math.PI / 2) * 3;
+  const step = Math.PI / spikes;
+  ctx.moveTo(x, y - outerR);
+  for (let i = 0; i < spikes; i++) {
+    ctx.lineTo(x + Math.cos(rot) * outerR, y + Math.sin(rot) * outerR);
+    rot += step;
+    ctx.lineTo(x + Math.cos(rot) * innerR, y + Math.sin(rot) * innerR);
+    rot += step;
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
 
-    switch (b.type) {
-      case 'matryoshka':
-        for (let i = 0; i < 3; i++) {
-          const conf = window.GameConfig.BUBBLE_TYPES.small;
-          s.bubbles.push({
-            type: 'small',
-            x: b.x + (Math.random() - 0.5) * b.radius,
-            y: b.y,
-            radius: conf.radius,
-            speed: conf.speed * 1.5,
-            color: conf.color,
-            phase: Math.random() * Math.PI * 2,
-          });
-        }
-        break;
-      case 'freeze':
-        s.freezeTimer = window.GameConfig.BOOST_DURATION / 1000;
-        document.getElementById('frost-overlay').classList.add('active');
-        break;
-      case 'double':
-        s.doubleTimer = window.GameConfig.BOOST_DURATION / 1000;
-        break;
-      case 'heart':
-        if (s.lives < window.GameConfig.MAX_LIVES) s.lives++;
-        break;
-      case 'rainbow':
-        this.rainbow(b);
-        break;
-    }
+function drawBubble(b) {
+  const pulse = 1 + Math.sin(b.pulsePhase) * 0.035;
+  const r = b.radius * pulse;
 
-    window.GameHud.update();
-  },
+  ctx.save();
 
-  rainbow(origin) {
-    const s = window.GameState;
-    const list = [...s.bubbles];
-    for (const b of list) {
-      if (b === origin) continue;
-      const cfg = window.GameConfig.BUBBLE_TYPES[b.type];
-      s.score += cfg.score;
-      window.GameParticles.spawn(b.x, b.y, b.color[0]);
-    }
-    s.bubbles = [];
-  },
-};
+  if (b.specialType) {
+    ctx.shadowColor = b.palette.glow;
+    ctx.shadowBlur = 18;
+  } else if (doubleTimer > 0 && !b.isDecorative) {
+    ctx.shadowColor = 'rgba(255, 215, 90, 0.7)';
+    ctx.shadowBlur = 14;
+  }
 
-window.GamePopups = {
-  show(x, y, text) {
-    window.GameState.popups.push({ x, y, text, life: 1 });
-  },
+  const grad = ctx.createRadialGradient(
+    b.x - r * 0.3,
+    b.y - r * 0.3,
+    r * 0.1,
+    b.x,
+    b.y,
+    r
+  );
 
-  update(dt) {
-    const list = window.GameState.popups;
-    for (let i = list.length - 1; i >= 0; i--) {
-      list[i].y -= 40 * dt;
-      list[i].life -= dt * 1.2;
-      if (list[i].life <= 0) list.splice(i, 1);
-    }
-  },
+  if (doubleTimer > 0 && !b.specialType && !b.isDecorative) {
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+    grad.addColorStop(0.65, 'rgba(255, 224, 130, 0.38)');
+    grad.addColorStop(1, 'rgba(255, 193, 7, 0.55)');
+  } else {
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.54)');
+    grad.addColorStop(0.68, b.palette.fill);
+    grad.addColorStop(1, b.palette.stroke);
+  }
 
-  draw(ctx) {
-    ctx.font = 'bold 18px sans-serif';
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.lineWidth = b.specialType ? 2.2 : 1.6;
+  ctx.strokeStyle = (doubleTimer > 0 && !b.specialType && !b.isDecorative)
+    ? 'rgba(255, 243, 190, 0.92)'
+    : b.palette.stroke;
+  ctx.stroke();
+
+  if (b.specialType === 'matryoshka') {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, r * 0.68, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.shadowBlur = 0;
+
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, r * 0.72, Math.PI * 1.12, Math.PI * 1.42);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
+  ctx.lineWidth = Math.max(2, r * 0.085);
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(b.x + r * 0.42, b.y + r * 0.42, r * 0.07, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.fill();
+
+  if (b.specialType) {
+    ctx.font = `${Math.round(r * 0.88)}px sans-serif`;
     ctx.textAlign = 'center';
-    for (const p of window.GameState.popups) {
-      ctx.globalAlpha = Math.max(0, p.life);
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = 'rgba(70,63,87,0.6)';
-      ctx.lineWidth = 3;
-      ctx.strokeText(p.text, p.x, p.y);
-      ctx.fillText(p.text, p.x, p.y);
-    }
-    ctx.globalAlpha = 1;
-  },
-};
+    ctx.textBaseline = 'middle';
+    ctx.fillText(b.palette.icon, b.x, b.y + 1);
+  }
+
+  ctx.restore();
+}
+
+window.spawnPopVisuals = spawnPopVisuals;
+window.drawStarShape = drawStarShape;
+window.drawBubble = drawBubble;
