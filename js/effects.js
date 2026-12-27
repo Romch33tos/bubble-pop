@@ -1,7 +1,9 @@
-function spawnPopVisuals(x, y, radius, color, labelText, subLabelText = '') {
+import { ctx } from './canvas.js';
+import { particles, popRings, floatingTexts, rainbowWaves } from './state.js';
+
+export function spawnPopVisuals(x, y, radius, color, labelText, subLabelText = '') {
   popRings.push({
-    x,
-    y,
+    x, y,
     radius: radius * 0.7,
     maxRadius: radius * 1.68,
     alpha: 0.78,
@@ -13,8 +15,7 @@ function spawnPopVisuals(x, y, radius, color, labelText, subLabelText = '') {
     const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.4 - 0.2);
     const speed = 75 + Math.random() * 115;
     particles.push({
-      x,
-      y,
+      x, y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       size: 3 + Math.random() * 3.5,
@@ -26,8 +27,7 @@ function spawnPopVisuals(x, y, radius, color, labelText, subLabelText = '') {
 
   if (labelText) {
     floatingTexts.push({
-      x,
-      y: y - 6,
+      x, y: y - 6,
       text: labelText,
       subText: subLabelText,
       alpha: 1,
@@ -36,7 +36,7 @@ function spawnPopVisuals(x, y, radius, color, labelText, subLabelText = '') {
   }
 }
 
-function drawStarShape(x, y, spikes, outerR, innerR, color, alpha) {
+export function drawStarShape(x, y, spikes, outerR, innerR, color, alpha) {
   ctx.save();
   ctx.globalAlpha = Math.max(0, alpha);
   ctx.beginPath();
@@ -55,7 +55,7 @@ function drawStarShape(x, y, spikes, outerR, innerR, color, alpha) {
   ctx.restore();
 }
 
-function drawBubble(b) {
+export function drawBubble(b, doubleTimer) {
   const pulse = 1 + Math.sin(b.pulsePhase) * 0.035;
   const r = b.radius * pulse;
 
@@ -69,14 +69,7 @@ function drawBubble(b) {
     ctx.shadowBlur = 14;
   }
 
-  const grad = ctx.createRadialGradient(
-    b.x - r * 0.3,
-    b.y - r * 0.3,
-    r * 0.1,
-    b.x,
-    b.y,
-    r
-  );
+  const grad = ctx.createRadialGradient(b.x - r * 0.3, b.y - r * 0.3, r * 0.1, b.x, b.y, r);
 
   if (doubleTimer > 0 && !b.specialType && !b.isDecorative) {
     grad.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
@@ -132,7 +125,3 @@ function drawBubble(b) {
 
   ctx.restore();
 }
-
-window.spawnPopVisuals = spawnPopVisuals;
-window.drawStarShape = drawStarShape;
-window.drawBubble = drawBubble;
