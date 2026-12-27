@@ -1,97 +1,43 @@
-const canvas = document.getElementById('game-canvas');
-const ctx = canvas.getContext('2d');
-const audio = new CozyAudio();
+import { STATES, COMBO_WINDOW, FREEZE_DURATION, DOUBLE_DURATION } from './config.js';
+import { canvas, ctx, width, height, isTouchDevice } from './canvas.js';
+import { gameState, bubbles, popRings, particles, floatingTexts, rainbowWaves, chainQueue, setBubbles, setPopRings, setParticles, setFloatingTexts, setRainbowWaves, setChainQueue } from './state.js';
+import { CozyAudio } from './audio.js';
+import { createBubble, initDecorativeBubbles, spawnMatryoshkaChildren } from './bubbles.js';
+import { spawnPopVisuals, drawBubble, drawStarShape } from './effects.js';
+import { updateHeartsUI, updateBoostsUI, hudEl, scoreEl } from './hud.js';
+import { modalPause, screenGameover, setActiveLayer } from './modals.js';
+import { screenMenu } from './screens.js';
+import { saveRecord, getRecords } from './storage.js';
+import { renderRecordsModal } from './modals.js';
+import { updateParticles, updatePopRings, updateFloatingTexts, updateRainbowWaves } from './particles.js';
 
-const hudEl = document.getElementById('hud');
-const scoreEl = document.getElementById('score-display');
-const comboBadgeEl = document.getElementById('combo-badge');
-const heartsEls = Array.from(document.querySelectorAll('.heart-item'));
-const frostOverlay = document.getElementById('frost-overlay');
+export const audio = new CozyAudio();
 
-const boostComboWrap = document.getElementById('boost-combo-wrap');
-const boostComboFill = document.getElementById('boost-combo-fill');
-const boostFreezeWrap = document.getElementById('boost-freeze-wrap');
-const boostFreezeFill = document.getElementById('boost-freeze-fill');
-const boostDoubleWrap = document.getElementById('boost-double-wrap');
-const boostDoubleFill = document.getElementById('boost-double-fill');
-
-const screenMenu = document.getElementById('screen-menu');
-const modalRecords = document.getElementById('modal-records');
-const modalHowto = document.getElementById('modal-howto');
-const modalPause = document.getElementById('modal-pause');
-const screenGameover = document.getElementById('screen-gameover');
-
-const btnSound = document.getElementById('btn-sound');
-btnSound.textContent = audio.muted ? '🔇' : '🔊';
-
-let width = window.innerWidth;
-let height = window.innerHeight;
-let dpr = Math.min(window.devicePixelRatio || 1, 3);
-const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-
-function resizeCanvas() {
-  width = window.innerWidth;
-  height = window.innerHeight;
-  dpr = Math.min(window.devicePixelRatio || 1, 3);
-  canvas.width = Math.floor(width * dpr);
-  canvas.height = Math.floor(height * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+export function getComboMultiplier() {
+  return gameState.comboStreak >= 9 ? 4
+       : gameState.comboStreak >= 6 ? 3
+       : gameState.comboStreak >= 3 ? 2 : 1;
 }
 
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas();
-
-const STATES = {
-  MENU: 'MENU',
-  PLAYING: 'PLAYING',
-  PAUSED: 'PAUSED',
-  GAMEOVER: 'GAMEOVER'
-};
-
-let state = STATES.MENU;
-let score = 0;
-let lives = 5;
-let elapsedTime = 0;
-let spawnTimer = 0;
-
-let comboStreak = 0;
-let comboTimer = 0;
-const COMBO_WINDOW = 2.2;
-
-let freezeTimer = 0;
-const FREEZE_DURATION = 5.0;
-let doubleTimer = 0;
-const DOUBLE_DURATION = 6.0;
-
-let bubbles = [];
-let popRings = [];
-let particles = [];
-let floatingTexts = [];
-let rainbowWaves = [];
-let chainQueue = [];
-
-function getComboMultiplier() {
-  if (comboStreak >= 9) return 4;
-  if (comboStreak >= 6) return 3;
-  if (comboStreak >= 3) return 2;
-  return 1;
+export function resetCombo() {
+  gameState.comboStreak = 0;
+  gameState.comboTimer = 0;
+  updateBoostsUI(
+    gameState.comboStreak, gameState.comboTimer, COMBO_WINDOW,
+    gameState.freezeTimer, FREEZE_DURATION,
+    gameState.doubleTimer, DOUBLE_DURATION
+  );
 }
 
-function resetCombo() {
-  comboStreak = 0;
-  comboTimer = 0;
-  updateBoostsUI();
-}
-
-function popBubble(bubble, fromChain = false) {
+export function popBubble(bubble) {
   const idx = bubbles.indexOf(bubble);
   if (idx === -1) return;
   bubbles.splice(idx, 1);
 
-  comboStreak++;
-  comboTimer = COMBO_WINDOW;
+  gameState.comboStreak++;
+  gameState.comboTimer = COMBO_WINDOW;
   const comboMult = getComboMultiplier();
-  const doubleMult = doubleTimer > 0 ? 2 : 1;
+  const doubleMult = gameState.doubleTimer > 0 ? 2 : 1;
   const totalMult = comboMult * doubleMult;
 
   let gainedPoints = bubble.points * totalMult;
@@ -105,18 +51,17 @@ function popBubble(bubble, fromChain = false) {
       label = `🪆 +${gainedPoints}`;
     } else {
       audio.playBonus(bubble.specialType);
-
       if (bubble.specialType === 'freeze') {
-        freezeTimer = FREEZE_DURATION;
+        gameState.freezeTimer = FREEZE_DURATION;
         label = `❄️ +${gainedPoints}`;
       } else if (bubble.specialType === 'double') {
-        doubleTimer = DOUBLE_DURATION;
+        gameState.doubleTimer = DOUBLE_DURATION;
         gainedPoints *= 2;
         label = `🌟 +${gainedPoints}`;
       } else if (bubble.specialType === 'heart') {
-        if (lives < 5) {
-          lives++;
-          updateHeartsUI();
+        if (gameState.lives < 5) {
+          gameState.lives++;
+          updateHeartsUI(gameState.lives);
           label = `💖 +1 жизнь`;
         } else {
           const bonusPts = 50 * totalMult;
@@ -129,20 +74,23 @@ function popBubble(bubble, fromChain = false) {
       }
     }
   } else {
-    audio.playPop(bubble.isSmall, comboStreak);
+    audio.playPop(bubble.isSmall, gameState.comboStreak);
   }
 
-  score += gainedPoints;
-  scoreEl.textContent = score;
-  updateBoostsUI();
+  gameState.score += gainedPoints;
+  scoreEl.textContent = gameState.score;
+  updateBoostsUI(
+    gameState.comboStreak, gameState.comboTimer, COMBO_WINDOW,
+    gameState.freezeTimer, FREEZE_DURATION,
+    gameState.doubleTimer, DOUBLE_DURATION
+  );
 
   spawnPopVisuals(bubble.x, bubble.y, bubble.radius, bubble.palette.glow, label, subLabel);
 }
 
-function triggerRainbowWave(originX, originY) {
+export function triggerRainbowWave(originX, originY) {
   rainbowWaves.push({
-    x: originX,
-    y: originY,
+    x: originX, y: originY,
     radius: 10,
     maxRadius: Math.hypot(width, height),
     alpha: 0.85
@@ -150,10 +98,7 @@ function triggerRainbowWave(originX, originY) {
 
   const targets = bubbles
     .filter(b => !b.isDecorative && !b.scheduledChain)
-    .map(b => ({
-      bubble: b,
-      dist: Math.hypot(b.x - originX, b.y - originY)
-    }))
+    .map(b => ({ bubble: b, dist: Math.hypot(b.x - originX, b.y - originY) }))
     .sort((a, b) => a.dist - b.dist);
 
   targets.forEach((item, index) => {
@@ -165,74 +110,26 @@ function triggerRainbowWave(originX, originY) {
   });
 }
 
-function setActiveLayer(layerEl) {
-  [screenMenu, modalRecords, modalHowto, modalPause, screenGameover].forEach(el => {
-    el.classList.remove('active');
-  });
-  if (layerEl) {
-    layerEl.classList.add('active');
-  }
-}
-
-function updateHeartsUI() {
-  heartsEls.forEach((el, i) => {
-    if (i < lives) {
-      el.classList.remove('lost');
-    } else {
-      el.classList.add('lost');
-    }
-  });
-}
-
-function updateBoostsUI() {
-  const comboMult = getComboMultiplier();
-  if (comboMult > 1 && comboTimer > 0) {
-    comboBadgeEl.textContent = `x${comboMult}`;
-    comboBadgeEl.classList.add('active');
-    boostComboWrap.classList.add('active');
-    boostComboFill.style.width = `${Math.max(0, (comboTimer / COMBO_WINDOW) * 100)}%`;
-  } else {
-    comboBadgeEl.classList.remove('active');
-    boostComboWrap.classList.remove('active');
-  }
-
-  if (freezeTimer > 0) {
-    boostFreezeWrap.classList.add('active');
-    boostFreezeFill.style.width = `${Math.max(0, (freezeTimer / FREEZE_DURATION) * 100)}%`;
-    frostOverlay.classList.add('active');
-  } else {
-    boostFreezeWrap.classList.remove('active');
-    frostOverlay.classList.remove('active');
-  }
-
-  if (doubleTimer > 0) {
-    boostDoubleWrap.classList.add('active');
-    boostDoubleFill.style.width = `${Math.max(0, (doubleTimer / DOUBLE_DURATION) * 100)}%`;
-  } else {
-    boostDoubleWrap.classList.remove('active');
-  }
-}
-
-function startGame() {
+export function startGame() {
   audio.unlock();
   audio.playClick();
 
-  state = STATES.PLAYING;
-  score = 0;
-  lives = 5;
-  elapsedTime = 0;
-  spawnTimer = 0.15;
-  freezeTimer = 0;
-  doubleTimer = 0;
-  comboStreak = 0;
-  comboTimer = 0;
+  gameState.state = STATES.PLAYING;
+  gameState.score = 0;
+  gameState.lives = 5;
+  gameState.elapsedTime = 0;
+  gameState.spawnTimer = 0.15;
+  gameState.freezeTimer = 0;
+  gameState.doubleTimer = 0;
+  gameState.comboStreak = 0;
+  gameState.comboTimer = 0;
 
-  bubbles = [];
-  popRings = [];
-  particles = [];
-  floatingTexts = [];
-  rainbowWaves = [];
-  chainQueue = [];
+  setBubbles([]);
+  setPopRings([]);
+  setParticles([]);
+  setFloatingTexts([]);
+  setRainbowWaves([]);
+  setChainQueue([]);
 
   for (let i = 0; i < 3; i++) {
     const b = createBubble(false);
@@ -241,232 +138,83 @@ function startGame() {
   }
 
   scoreEl.textContent = '0';
-  updateHeartsUI();
-  updateBoostsUI();
+  updateHeartsUI(gameState.lives);
+  updateBoostsUI(
+    gameState.comboStreak, gameState.comboTimer, COMBO_WINDOW,
+    gameState.freezeTimer, FREEZE_DURATION,
+    gameState.doubleTimer, DOUBLE_DURATION
+  );
 
-  setActiveLayer(null);
+  setActiveLayer(null, [screenMenu, modalRecords, modalHowto, modalPause, screenGameover]);
   hudEl.classList.add('visible');
 }
 
-function pauseGame() {
-  if (state !== STATES.PLAYING) return;
-  state = STATES.PAUSED;
-  setActiveLayer(modalPause);
+export function pauseGame() {
+  if (gameState.state !== STATES.PLAYING) return;
+  gameState.state = STATES.PAUSED;
+  setActiveLayer(modalPause, [screenMenu, modalRecords, modalHowto, modalPause, screenGameover]);
 }
 
-function resumeGame() {
-  if (state !== STATES.PAUSED) return;
+export function resumeGame() {
+  if (gameState.state !== STATES.PAUSED) return;
   audio.playClick();
-  state = STATES.PLAYING;
-  setActiveLayer(null);
+  gameState.state = STATES.PLAYING;
+  setActiveLayer(null, [screenMenu, modalRecords, modalHowto, modalPause, screenGameover]);
 }
 
-function goToMenu() {
+export function goToMenu() {
   audio.playClick();
-  state = STATES.MENU;
-  freezeTimer = 0;
-  doubleTimer = 0;
-  comboStreak = 0;
-  comboTimer = 0;
-  chainQueue = [];
-  updateBoostsUI();
+  gameState.state = STATES.MENU;
+  gameState.freezeTimer = 0;
+  gameState.doubleTimer = 0;
+  gameState.comboStreak = 0;
+  gameState.comboTimer = 0;
+  setChainQueue([]);
+  updateBoostsUI(
+    gameState.comboStreak, gameState.comboTimer, COMBO_WINDOW,
+    gameState.freezeTimer, FREEZE_DURATION,
+    gameState.doubleTimer, DOUBLE_DURATION
+  );
   hudEl.classList.remove('visible');
   initDecorativeBubbles();
-  setActiveLayer(screenMenu);
+  setActiveLayer(screenMenu, [screenMenu, modalRecords, modalHowto, modalPause, screenGameover]);
 }
 
-function triggerGameOver() {
-  state = STATES.GAMEOVER;
-  freezeTimer = 0;
-  doubleTimer = 0;
-  comboStreak = 0;
-  comboTimer = 0;
-  chainQueue = [];
-  updateBoostsUI();
+export function triggerGameOver() {
+  gameState.state = STATES.GAMEOVER;
+  gameState.freezeTimer = 0;
+  gameState.doubleTimer = 0;
+  gameState.comboStreak = 0;
+  gameState.comboTimer = 0;
+  setChainQueue([]);
+  updateBoostsUI(
+    gameState.comboStreak, gameState.comboTimer, COMBO_WINDOW,
+    gameState.freezeTimer, FREEZE_DURATION,
+    gameState.doubleTimer, DOUBLE_DURATION
+  );
   hudEl.classList.remove('visible');
 
-  const { isNewBest, best } = saveRecord(score);
-  document.getElementById('final-score').textContent = score;
+  const { isNewBest, best } = saveRecord(gameState.score);
+  document.getElementById('final-score').textContent = gameState.score;
   document.getElementById('best-score').textContent = best;
 
   const badge = document.getElementById('new-record-badge');
-  if (isNewBest && score > 0) {
-    badge.classList.add('visible');
-  } else {
-    badge.classList.remove('visible');
-  }
+  if (isNewBest && gameState.score > 0) badge.classList.add('visible');
+  else badge.classList.remove('visible');
 
-  setActiveLayer(screenGameover);
+  setActiveLayer(screenGameover, [screenMenu, modalRecords, modalHowto, modalPause, screenGameover]);
 }
 
-function renderRecordsModal() {
-  const listEl = document.getElementById('records-list');
-  const records = getRecords();
-  listEl.innerHTML = '';
-
-  if (records.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">Пока пусто — сыграй первую партию! ✨</div>`;
-    return;
-  }
-
-  const medals = ['🥇', '🥈', '🥉', '4.', '5.'];
-  records.forEach((val, idx) => {
-    const row = document.createElement('div');
-    row.className = 'record-row';
-    row.innerHTML = `
-      <div class="record-rank">
-        <span>${medals[idx] || `${idx + 1}.`}</span>
-        <span>Место №${idx + 1}</span>
-      </div>
-      <div class="record-score">${val}</div>
-    `;
-    listEl.appendChild(row);
-  });
-}
-
-canvas.addEventListener('pointerdown', (e) => {
-  audio.unlock();
-  if (state !== STATES.PLAYING) return;
-
-  const rect = canvas.getBoundingClientRect();
-  const px = e.clientX - rect.left;
-  const py = e.clientY - rect.top;
-
-  const touchPadding = isTouchDevice ? 14 : 6;
-  let hitAny = false;
-
-  for (let i = bubbles.length - 1; i >= 0; i--) {
-    const b = bubbles[i];
-    if (b.isDecorative) continue;
-
-    const extraHit = b.isSmall ? touchPadding + 4 : touchPadding;
-    const dist = Math.hypot(px - b.x, py - b.y);
-    if (dist <= b.radius + extraHit) {
-      popBubble(b);
-      hitAny = true;
-      break;
-    }
-  }
-
-  if (!hitAny && comboStreak > 0) {
-    resetCombo();
-  }
-});
-
-document.querySelectorAll('.theme-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    audio.playClick();
-    const chosenTheme = btn.getAttribute('data-set-theme');
-    applyTheme(chosenTheme);
-  });
-});
-
-document.getElementById('btn-play').addEventListener('click', startGame);
-document.getElementById('btn-play-again').addEventListener('click', startGame);
-document.getElementById('btn-restart-pause').addEventListener('click', startGame);
-
-document.getElementById('btn-pause').addEventListener('click', () => {
-  audio.playClick();
-  pauseGame();
-});
-
-document.getElementById('btn-resume').addEventListener('click', resumeGame);
-document.getElementById('btn-menu-pause').addEventListener('click', goToMenu);
-document.getElementById('btn-menu-over').addEventListener('click', goToMenu);
-
-btnSound.addEventListener('click', () => {
-  const muted = audio.toggleMute();
-  btnSound.textContent = muted ? '🔇' : '🔊';
-  if (!muted) audio.playClick();
-});
-
-document.getElementById('btn-records').addEventListener('click', () => {
-  audio.playClick();
-  renderRecordsModal();
-  modalRecords.classList.add('active');
-});
-
-document.getElementById('btn-howto').addEventListener('click', () => {
-  audio.playClick();
-  modalHowto.classList.add('active');
-});
-
-document.querySelectorAll('.close-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    audio.playClick();
-    const targetId = btn.getAttribute('data-close');
-    document.getElementById(targetId).classList.remove('active');
-  });
-});
-
-[modalRecords, modalHowto].forEach(modal => {
-  modal.addEventListener('pointerdown', (e) => {
-    if (e.target === modal) {
-      audio.playClick();
-      modal.classList.remove('active');
-    }
-  });
-});
-
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    if (modalRecords.classList.contains('active')) {
-      modalRecords.classList.remove('active');
-    } else if (modalHowto.classList.contains('active')) {
-      modalHowto.classList.remove('active');
-    } else if (state === STATES.PLAYING) {
-      pauseGame();
-    } else if (state === STATES.PAUSED) {
-      resumeGame();
-    }
-  }
-});
-
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && state === STATES.PLAYING) {
-    pauseGame();
-  }
-});
-
-function update(dt) {
+export function update(dt) {
   const safeDt = Math.min(dt, 0.05);
+  if (gameState.state === STATES.PAUSED) return;
 
-  if (state === STATES.PAUSED) return;
+  updatePopRings(popRings, safeDt);
+  updateParticles(particles, safeDt);
+  updateFloatingTexts(floatingTexts, safeDt);
+  updateRainbowWaves(rainbowWaves, safeDt);
 
-  for (let i = popRings.length - 1; i >= 0; i--) {
-    const r = popRings[i];
-    r.radius += (r.maxRadius - r.radius) * 10 * safeDt;
-    r.alpha -= 2.4 * safeDt;
-    if (r.alpha <= 0) popRings.splice(i, 1);
-  }
-
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.x += p.vx * safeDt;
-    p.y += p.vy * safeDt;
-    p.vy += 90 * safeDt;
-    p.alpha -= 1.85 * safeDt;
-    if (p.alpha <= 0) particles.splice(i, 1);
-  }
-
-  for (let i = floatingTexts.length - 1; i >= 0; i--) {
-    const ft = floatingTexts[i];
-    ft.y -= 55 * safeDt;
-    ft.scale = Math.min(1.1, ft.scale + 0.65 * safeDt);
-    ft.alpha -= 1.15 * safeDt;
-    if (ft.alpha <= 0) floatingTexts.splice(i, 1);
-  }
-
-  for (let i = rainbowWaves.length - 1; i >= 0; i--) {
-    const rw = rainbowWaves[i];
-    rw.radius += 780 * safeDt;
-    rw.alpha -= 1.25 * safeDt;
-    if (rw.alpha <= 0 || rw.radius >= rw.maxRadius) {
-      rainbowWaves.splice(i, 1);
-    }
-  }
-
-  if (state === STATES.MENU) {
+  if (gameState.state === STATES.MENU) {
     bubbles.forEach(b => {
       b.y -= b.speedY * safeDt;
       b.swayPhase += b.swayFreq * safeDt;
@@ -481,47 +229,45 @@ function update(dt) {
     return;
   }
 
-  if (state !== STATES.PLAYING) return;
+  if (gameState.state !== STATES.PLAYING) return;
 
-  elapsedTime += safeDt;
+  gameState.elapsedTime += safeDt;
 
-  if (comboTimer > 0) {
-    comboTimer = Math.max(0, comboTimer - safeDt);
-    if (comboTimer === 0) {
-      comboStreak = 0;
-    }
+  if (gameState.comboTimer > 0) {
+    gameState.comboTimer = Math.max(0, gameState.comboTimer - safeDt);
+    if (gameState.comboTimer === 0) gameState.comboStreak = 0;
   }
+  if (gameState.freezeTimer > 0) gameState.freezeTimer = Math.max(0, gameState.freezeTimer - safeDt);
+  if (gameState.doubleTimer > 0) gameState.doubleTimer = Math.max(0, gameState.doubleTimer - safeDt);
 
-  if (freezeTimer > 0) {
-    freezeTimer = Math.max(0, freezeTimer - safeDt);
-  }
-  if (doubleTimer > 0) {
-    doubleTimer = Math.max(0, doubleTimer - safeDt);
-  }
-  updateBoostsUI();
+  updateBoostsUI(
+    gameState.comboStreak, gameState.comboTimer, COMBO_WINDOW,
+    gameState.freezeTimer, FREEZE_DURATION,
+    gameState.doubleTimer, DOUBLE_DURATION
+  );
 
   for (let i = chainQueue.length - 1; i >= 0; i--) {
     chainQueue[i].delay -= safeDt;
     if (chainQueue[i].delay <= 0) {
       const target = chainQueue[i].bubble;
       chainQueue.splice(i, 1);
-      popBubble(target, true);
+      popBubble(target);
     }
   }
 
-  const currentInterval = Math.max(0.30, 0.85 - elapsedTime * 0.0095 - score * 0.00020);
-  spawnTimer -= safeDt;
-  if (spawnTimer <= 0) {
+  const currentInterval = Math.max(0.30, 0.85 - gameState.elapsedTime * 0.0095 - gameState.score * 0.00020);
+  gameState.spawnTimer -= safeDt;
+  if (gameState.spawnTimer <= 0) {
     bubbles.push(createBubble(false));
     if (Math.random() < 0.28) {
       const extra = createBubble(false);
       extra.y += 28 + Math.random() * 24;
       bubbles.push(extra);
     }
-    spawnTimer = currentInterval * (0.8 + Math.random() * 0.35);
+    gameState.spawnTimer = currentInterval * (0.8 + Math.random() * 0.35);
   }
 
-  const speedMultiplier = freezeTimer > 0 ? 0.5 : 1.0;
+  const speedMultiplier = gameState.freezeTimer > 0 ? 0.5 : 1.0;
 
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
@@ -537,9 +283,9 @@ function update(dt) {
       if (!b.isDecorative) {
         audio.playMiss();
         resetCombo();
-        lives = Math.max(0, lives - 1);
-        updateHeartsUI();
-        if (lives <= 0) {
+        gameState.lives = Math.max(0, gameState.lives - 1);
+        updateHeartsUI(gameState.lives);
+        if (gameState.lives <= 0) {
           triggerGameOver();
           return;
         }
@@ -548,7 +294,7 @@ function update(dt) {
   }
 }
 
-function render() {
+export function render() {
   ctx.clearRect(0, 0, width, height);
 
   rainbowWaves.forEach(rw => {
@@ -561,9 +307,7 @@ function render() {
     ctx.restore();
   });
 
-  for (let i = 0; i < bubbles.length; i++) {
-    drawBubble(bubbles[i]);
-  }
+  for (let i = 0; i < bubbles.length; i++) drawBubble(bubbles[i], gameState.doubleTimer);
 
   popRings.forEach(r => {
     ctx.save();
@@ -577,9 +321,8 @@ function render() {
   });
 
   particles.forEach(p => {
-    if (p.isStar) {
-      drawStarShape(p.x, p.y, 4, p.size * 1.4, p.size * 0.55, '#ffffff', p.alpha);
-    } else {
+    if (p.isStar) drawStarShape(p.x, p.y, 4, p.size * 1.4, p.size * 0.55, '#ffffff', p.alpha);
+    else {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.alpha);
       ctx.beginPath();
@@ -600,7 +343,6 @@ function render() {
     ctx.shadowColor = 'rgba(45, 38, 65, 0.35)';
     ctx.shadowBlur = 8;
     ctx.fillText(ft.text, ft.x, ft.y);
-
     if (ft.subText) {
       ctx.font = `700 ${Math.round(13 * ft.scale)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
       ctx.fillStyle = '#ffe5ec';
@@ -610,21 +352,77 @@ function render() {
   });
 }
 
-let lastTimestamp = performance.now();
+export function bindInput() {
+  canvas.addEventListener('pointerdown', (e) => {
+    audio.unlock();
+    if (gameState.state !== STATES.PLAYING) return;
 
-function gameLoop(timestamp) {
-  const dt = (timestamp - lastTimestamp) / 1000;
-  lastTimestamp = timestamp;
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const touchPadding = isTouchDevice ? 14 : 6;
+    let hitAny = false;
 
-  update(dt);
-  render();
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      const b = bubbles[i];
+      if (b.isDecorative) continue;
+      const extraHit = b.isSmall ? touchPadding + 4 : touchPadding;
+      const dist = Math.hypot(px - b.x, py - b.y);
+      if (dist <= b.radius + extraHit) {
+        popBubble(b);
+        hitAny = true;
+        break;
+      }
+    }
+    if (!hitAny && gameState.comboStreak > 0) resetCombo();
+  });
 
-  requestAnimationFrame(gameLoop);
+  document.getElementById('btn-play').addEventListener('click', startGame);
+  document.getElementById('btn-play-again').addEventListener('click', startGame);
+  document.getElementById('btn-restart-pause').addEventListener('click', startGame);
+  document.getElementById('btn-pause').addEventListener('click', () => { audio.playClick(); pauseGame(); });
+  document.getElementById('btn-resume').addEventListener('click', resumeGame);
+  document.getElementById('btn-menu-pause').addEventListener('click', goToMenu);
+  document.getElementById('btn-menu-over').addEventListener('click', goToMenu);
+
+  document.getElementById('btn-records').addEventListener('click', () => {
+    audio.playClick();
+    renderRecordsModal(getRecords());
+    modalRecords.classList.add('active');
+  });
+
+  document.getElementById('btn-howto').addEventListener('click', () => {
+    audio.playClick();
+    modalHowto.classList.add('active');
+  });
+
+  document.querySelectorAll('.close-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      audio.playClick();
+      const targetId = btn.getAttribute('data-close');
+      document.getElementById(targetId).classList.remove('active');
+    });
+  });
+
+  [modalRecords, modalHowto].forEach(modal => {
+    modal.addEventListener('pointerdown', (e) => {
+      if (e.target === modal) {
+        audio.playClick();
+        modal.classList.remove('active');
+      }
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (modalRecords.classList.contains('active')) modalRecords.classList.remove('active');
+      else if (modalHowto.classList.contains('active')) modalHowto.classList.remove('active');
+      else if (gameState.state === STATES.PLAYING) pauseGame();
+      else if (gameState.state === STATES.PAUSED) resumeGame();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && gameState.state === STATES.PLAYING) pauseGame();
+  });
 }
-
-window.initDecorativeBubbles = initDecorativeBubbles;
-
-window.gameAPI = {
-  initDecorativeBubbles,
-  gameLoop
-};
