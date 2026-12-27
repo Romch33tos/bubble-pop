@@ -1,161 +1,76 @@
-window.GameBubbles = {
-  rand(min, max) {
-    return Math.random() * (max - min) + min;
-  },
+import { BUBBLE_PALETTES, SPECIAL_META } from './config.js';
+import { width, height } from './canvas.js';
+import { gameState, bubbles, setBubbles } from './state.js';
 
-  pickType() {
-    const r = Math.random();
-    if (r < 0.45) return 'normal';
-    if (r < 0.60) return 'small';
-    if (r < 0.72) return 'matryoshka';
-    if (r < 0.82) return 'freeze';
-    if (r < 0.91) return 'double';
-    if (r < 0.97) return 'heart';
-    return 'rainbow';
-  },
+export function createBubble(isDecorative = false, options = {}) {
+  const isMiniChild = Boolean(options.isMiniChild);
+  const isMatryoshka = !isDecorative && !isMiniChild && options.forceMatryoshka;
 
-  spawn() {
-    const type = this.pickType();
-    const conf = window.GameConfig.BUBBLE_TYPES[type];
-    const radius = conf.radius;
-    const x = this.rand(radius + 20, window.GameCanvas.width - radius - 20);
-    const y = window.GameCanvas.height + radius + 10;
+  const isSmall = isMiniChild || (!isMatryoshka && Math.random() < 0.36);
+  let radius;
+  if (isMatryoshka) radius = 44 + Math.random() * 6;
+  else if (isSmall) radius = 23 + Math.random() * 6;
+  else radius = 33 + Math.random() * 12;
 
-    const bubble = {
-      type,
-      x,
-      y,
-      radius,
-      speed: conf.speed,
-      color: conf.color,
-      phase: Math.random() * Math.PI * 2,
-    };
+  let specialType = null;
+  if (isMatryoshka) specialType = 'matryoshka';
+  else if (!isDecorative && !isMiniChild && Math.random() < 0.20) {
+    const types = ['matryoshka', 'freeze', 'double', 'heart', 'rainbow'];
+    specialType = types[Math.floor(Math.random() * types.length)];
+    if (specialType === 'matryoshka') radius = 44 + Math.random() * 6;
+  }
 
-    window.GameState.bubbles.push(bubble);
-    return bubble;
-  },
+  const palette = specialType
+    ? SPECIAL_META[specialType]
+    : BUBBLE_PALETTES[Math.floor(Math.random() * BUBBLE_PALETTES.length)];
 
-  update(dt) {
-    const state = window.GameState;
-    const slow = state.freezeTimer > 0 ? 0.35 : 1;
+  const margin = radius + 16;
+  const baseX = options.x !== undefined
+    ? Math.max(margin, Math.min(width - margin, options.x))
+    : margin + Math.random() * Math.max(40, width - margin * 2);
 
-    for (let i = state.bubbles.length - 1; i >= 0; i--) {
-      const b = state.bubbles[i];
+  const difficultyFactor = Math.min(1.85, 1 + gameState.elapsedTime * 0.0065 + gameState.score * 0.00022);
+  const sizeSpeedBonus = specialType === 'matryoshka' ? 0.85 : (isSmall ? 1.24 : 0.95);
+  const baseSpeed = (isDecorative ? 38 : 78) * sizeSpeedBonus * difficultyFactor * (0.9 + Math.random() * 0.22);
 
-      b.y -= b.speed * slow * dt;
-      b.x += Math.sin(b.phase + performance.now() * 0.002) * 0.6;
-      b.phase += dt * 0.5;
+  let points = isSmall ? 25 : 10;
+  if (specialType === 'matryoshka') points = 30;
 
-      if (b.y + b.radius < 0) {
-        state.bubbles.splice(i, 1);
-        if (b.type !== 'small') {
-          state.missed++;
-          state.lives = Math.max(0, state.lives - 1);
-          window.GameHud.update();
-          if (state.missed >= window.GameConfig.MAX_MISSED) {
-            window.GameGameover && window.GameGameover();
-            return;
-          }
-        }
-      }
-    }
-  },
+  return {
+    x: baseX,
+    baseX,
+    y: options.y !== undefined ? options.y : (isDecorative ? Math.random() * height : height + radius + 12),
+    radius,
+    isSmall,
+    isMiniChild,
+    points,
+    specialType,
+    palette,
+    speedY: baseSpeed,
+    swayAmp: isMiniChild ? 18 + Math.random() * 12 : 12 + Math.random() * 18,
+    swayFreq: 1.1 + Math.random() * 1.1,
+    swayPhase: Math.random() * Math.PI * 2,
+    pulsePhase: Math.random() * Math.PI * 2,
+    isDecorative,
+    scheduledChain: false
+  };
+}
 
-  drawOne(ctx, b) {
-    const grad = ctx.createRadialGradient(
-      b.x - b.radius * 0.3,
-      b.y - b.radius * 0.3,
-      b.radius * 0.1,
-      b.x,
-      b.y,
-      b.radius
-    );
+export function initDecorativeBubbles() {
+  const count = width < 480 ? 11 : 16;
+  const arr = [];
+  for (let i = 0; i < count; i++) arr.push(createBubble(true));
+  setBubbles(arr);
+}
 
-    grad.addColorStop(0, b.color[1] || b.color[0]);
-    grad.addColorStop(1, b.color[0]);
-
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.beginPath();
-    ctx.arc(
-      b.x - b.radius * 0.35,
-      b.y - b.radius * 0.35,
-      b.radius * 0.22,
-      0,
-      Math.PI * 2
-    );
-    ctx.fill();
-
-    const icons = {
-      normal: '',
-      small: '',
-      matryoshka: '🪆',
-      freeze: '❄️',
-      double: '🌟',
-      heart: '💖',
-      rainbow: '🌈',
-    };
-
-    const icon = icons[b.type];
-    if (icon) {
-      const fontSize = Math.round(b.radius * 1.1);
-      ctx.save();
-      ctx.font = `${fontSize}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(icon, b.x, b.y + b.radius * 0.04);
-      ctx.restore();
-    }
-  },
-
-  draw(ctx) {
-    for (const b of window.GameState.bubbles) {
-      this.drawOne(ctx, b);
-    }
-  },
-
-  hitTest(x, y) {
-    const list = window.GameState.bubbles;
-
-    for (let i = list.length - 1; i >= 0; i--) {
-      const b = list[i];
-      const dx = x - b.x;
-      const dy = y - b.y;
-
-      if (dx * dx + dy * dy <= b.radius * b.radius) {
-        return i;
-      }
-    }
-
-    return -1;
-  },
-
-  popAt(x, y) {
-    const idx = this.hitTest(x, y);
-
-    if (idx === -1) {
-      window.GameState.combo = 0;
-      window.GameState.comboTimer = 0;
-      window.GameHud.update();
-      return false;
-    }
-
-    const b = window.GameState.bubbles[idx];
-    window.GameState.bubbles.splice(idx, 1);
-
-    if (window.GameBubblePop && window.GameBubblePop.handle) {
-      window.GameBubblePop.handle(b);
-    }
-
-    return true;
-  },
-};
+export function spawnMatryoshkaChildren(parentX, parentY) {
+  const offsets = [-36, 0, 36];
+  offsets.forEach((dx, idx) => {
+    const child = createBubble(false, {
+      isMiniChild: true,
+      x: parentX + dx,
+      y: parentY + (idx === 1 ? -14 : 8)
+    });
+    bubbles.push(child);
+  });
+}
